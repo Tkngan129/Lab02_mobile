@@ -18,16 +18,6 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-/**
- * TranslateRepository.java
- *
- * Lớp trung gian giữa ViewModel và API.
- * Thực hiện request dịch văn bản đến LibreTranslate server.
- *
- * Curl tương đương:
- *   curl -X POST http://localhost:5000/translate \
- *        -d q="Hello" -d source=en -d target=es
- */
 public class TranslateRepository {
 
     private static final String TAG = "TranslateRepository";

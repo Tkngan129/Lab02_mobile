@@ -11,13 +11,6 @@ import okhttp3.logging.HttpLoggingInterceptor;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
 
-/**
- * ApiClient.java
- *
- * Singleton Retrofit client.
- * Base URL được cấu hình động từ Settings (SharedPreferences).
- * Mặc định: http://10.0.2.2:5000/ (emulator → localhost máy host)
- */
 public class ApiClient {
 
     private static final String TAG = "ApiClient";
@@ -26,18 +19,11 @@ public class ApiClient {
     private Retrofit retrofit;
     private String currentBaseUrl;
 
-    // ── Constructor ───────────────────────────────────────────────
-
     private ApiClient(String baseUrl) {
         this.currentBaseUrl = normalizeUrl(baseUrl);
         buildRetrofit(this.currentBaseUrl);
     }
 
-    // ── Singleton accessor ─────────────────────────────────────────
-
-    /**
-     * Lấy instance hiện tại. Nếu chưa có, tạo với URL mặc định.
-     */
     public static synchronized ApiClient getInstance(String baseUrl) {
         String normalized = normalizeUrl(baseUrl);
         if (instance == null || !normalized.equals(instance.currentBaseUrl)) {
@@ -47,14 +33,9 @@ public class ApiClient {
         return instance;
     }
 
-    /**
-     * Reset instance khi user thay đổi URL trong Settings.
-     */
     public static synchronized void reset() {
         instance = null;
     }
-
-    // ── Build Retrofit ─────────────────────────────────────────────
 
     private void buildRetrofit(String baseUrl) {
         // Logging interceptor (chỉ enable ở DEBUG)
@@ -79,20 +60,10 @@ public class ApiClient {
                 .build();
     }
 
-    // ── Service accessor ───────────────────────────────────────────
-
-    /**
-     * Trả về TranslateApiService để gọi API.
-     */
     public TranslateApiService getTranslateService() {
         return retrofit.create(TranslateApiService.class);
     }
 
-    // ── Helper ─────────────────────────────────────────────────────
-
-    /**
-     * Đảm bảo URL kết thúc bằng "/" (Retrofit yêu cầu).
-     */
     private static String normalizeUrl(String url) {
         if (url == null || url.trim().isEmpty()) {
             return BuildConfig.DEFAULT_SERVER_URL + "/";

@@ -14,9 +14,7 @@ public class TranslateResponse {
     private String translatedText;
 
     @SerializedName("detectedLanguage")
-    private DetectedLanguage detectedLanguage; // Chỉ có khi source="auto"
-
-    // ── Getters ──────────────────────────────────────────────────
+    private DetectedLanguage detectedLanguage;
 
     public String getTranslatedText() {
         return translatedText;
@@ -25,8 +23,6 @@ public class TranslateResponse {
     public DetectedLanguage getDetectedLanguage() {
         return detectedLanguage;
     }
-
-    // ── Inner class: DetectedLanguage ────────────────────────────
 
     public static class DetectedLanguage {
         @SerializedName("confidence")

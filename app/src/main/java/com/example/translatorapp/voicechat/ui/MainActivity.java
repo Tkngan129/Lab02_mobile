@@ -38,245 +38,414 @@ import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
-    private ActivityMainBinding screen;
-    private ChatViewModel model;
-    private ChatAdapter listAdapter;
-    private AudioRecorderManager audioManager;
-    private SpeechRecognizer voiceEngine;
-    private boolean isListening = false;
-    private String[] names, codes;
-    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private ActivityMainBinding binding;
+    private ChatViewModel        viewModel;
 
-    private final ActivityResultLauncher<String> micPermission =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), ok -> {
-                if (ok) beginVoiceTask();
-                else showMsg(getString(R.string.error_permission));
-            });
+    private ChatAdapter          chatAdapter;
+
+    private AudioRecorderManager recorderManager;
+    private SpeechRecognizer     speechRecognizer;
+    private boolean              isRecognizing = false;
+
+    private String[] langNames;
+    private String[] langCodes;
+
+    private final Handler  timerHandler  = new Handler(Looper.getMainLooper());
+
+    private final ActivityResultLauncher<String> permissionLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        if (granted) {
+                            startVoiceInput();
+                        } else {
+                            Toast.makeText(this,
+                                    getString(R.string.error_permission),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        screen = ActivityMainBinding.inflate(getLayoutInflater());
-        model = new ViewModelProvider(this).get(ChatViewModel.class);
-        setContentView(screen.getRoot());
+        binding   = ActivityMainBinding.inflate(getLayoutInflater());
+        viewModel = new ViewModelProvider(this).get(ChatViewModel.class);
+        setContentView(binding.getRoot());
 
-        prepareData();
-        configureToolbar();
-        configureChatList();
-        configureSelectors();
-        configureInputControls();
-        configureMicTrigger();
-        linkViewModel();
-        setupVoiceEngine();
+        initLanguageArrays();
+        setupToolbar();
+        setupRecyclerView();
+        setupLanguageSpinners();
+        setupInputBar();
+        setupRecordButton();
+        observeViewModel();
+        initSpeechRecognizer();
 
-        audioManager = new AudioRecorderManager(this);
-    }
-
-    private void prepareData() {
-        names = getResources().getStringArray(R.array.language_names);
-        codes = getResources().getStringArray(R.array.language_codes);
-    }
-
-    private void configureToolbar() {
-        setSupportActionBar(screen.toolbar);
-        if (getSupportActionBar() != null) getSupportActionBar().setDisplayShowTitleEnabled(false);
-        screen.btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-    }
-
-    private void configureChatList() {
-        listAdapter = new ChatAdapter();
-        LinearLayoutManager layout = new LinearLayoutManager(this);
-        layout.setStackFromEnd(true);
-        screen.recyclerMessages.setLayoutManager(layout);
-        screen.recyclerMessages.setAdapter(listAdapter);
-    }
-
-    private void setupVoiceEngine() {
-        if (SpeechRecognizer.isRecognitionAvailable(this)) {
-            voiceEngine = SpeechRecognizer.createSpeechRecognizer(this);
-            voiceEngine.setRecognitionListener(new VoiceCallback());
-        }
-    }
-
-    private void configureSelectors() {
-        ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
-        spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-
-        screen.spinnerSourceLang.setAdapter(spinnerAdapter);
-        screen.spinnerTargetLang.setAdapter(spinnerAdapter);
-
-        screen.spinnerSourceLang.setSelection(findPos(model.getSourceLang().getValue()));
-        screen.spinnerTargetLang.setSelection(findPos(model.getTargetLang().getValue()));
-
-        screen.spinnerSourceLang.setOnItemSelectedListener(new SimpleSelected() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                model.setSourceLang(codes[pos]);
-            }
-        });
-
-        screen.spinnerTargetLang.setOnItemSelectedListener(new SimpleSelected() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                model.setTargetLang(codes[pos]);
-            }
-        });
-    }
-
-    private int findPos(String c) {
-        if (c == null) return 0;
-        for (int i = 0; i < codes.length; i++) if (codes[i].equals(c)) return i;
-        return 0;
-    }
-
-    private void configureInputControls() {
-        screen.btnSend.setOnClickListener(v -> handleSend());
-        screen.etMessage.setOnEditorActionListener((v, id, e) -> { handleSend(); return true; });
-        screen.etMessage.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                screen.btnSend.setAlpha(s != null && s.length() > 0 ? 1f : 0.5f);
-            }
-            @Override public void afterTextChanged(Editable s) {}
-        });
-    }
-
-    private void handleSend() {
-        String msg = screen.etMessage.getText() != null ? screen.etMessage.getText().toString().trim() : "";
-        if (!msg.isEmpty()) {
-            model.sendTextMessage(msg);
-            screen.etMessage.setText("");
-        }
-    }
-
-    private void configureMicTrigger() {
-        screen.btnRecord.setOnTouchListener((v, ev) -> {
-            if (ev.getAction() == MotionEvent.ACTION_DOWN) tryMic();
-            else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) endMic();
-            return true;
-        });
-    }
-
-    private void tryMic() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceTask();
-        else micPermission.launch(Manifest.permission.RECORD_AUDIO);
-    }
-
-    private void beginVoiceTask() {
-        if (voiceEngine != null && SpeechRecognizer.isRecognitionAvailable(this)) startLiveVoice();
-        else startFileVoice();
-    }
-
-    private void endMic() {
-        if (isListening) { voiceEngine.stopListening(); isListening = false; }
-        else if (audioManager.isRecording()) audioManager.stopRecording();
-        refreshMicUI(false);
-    }
-
-    private void startLiveVoice() {
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        String src = model.getSourceLang().getValue();
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, (src == null || src.equals("auto")) ? Locale.getDefault().toString() : src);
-        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        voiceEngine.startListening(intent);
-        isListening = true;
-        refreshMicUI(true);
-    }
-
-    private void startFileVoice() {
-        audioManager.startRecording(new AudioRecorderManager.RecordingCallback() {
-            @Override public void onTimerTick(int sec) {
-                runOnUiThread(() -> screen.tvRecordingTimer.setText(String.format(Locale.getDefault(), "%d:%02d", sec / 60, sec % 60)));
-            }
-            @Override public void onRecordingStopped(java.io.File file) {
-                runOnUiThread(() -> { refreshMicUI(false); showMsg("Saved: " + file.getName()); });
-            }
-            @Override public void onRecordingError(String err) {
-                runOnUiThread(() -> { refreshMicUI(false); showMsg(err); });
-            }
-        });
-        refreshMicUI(true);
-    }
-
-    private void refreshMicUI(boolean active) {
-        screen.recordingStatusBar.setVisibility(active ? View.VISIBLE : View.GONE);
-        screen.btnRecord.setBackgroundTintList(ContextCompat.getColorStateList(this, active ? R.color.rec_active : R.color.bg_secondary));
-        float scale = active ? 1.25f : 1.0f;
-        screen.btnRecord.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
-        if (active) startPulse();
-        else uiHandler.removeCallbacksAndMessages(null);
-    }
-
-    private void startPulse() {
-        uiHandler.post(new Runnable() {
-            @Override public void run() {
-                if (screen.pulseDot.getVisibility() == View.VISIBLE) {
-                    screen.pulseDot.animate().alpha(0.3f).setDuration(400).withEndAction(() -> 
-                        screen.pulseDot.animate().alpha(1f).setDuration(400).start()).start();
-                    uiHandler.postDelayed(this, 1000);
-                }
-            }
-        });
-    }
-
-    private void linkViewModel() {
-        model.getMessages().observe(this, items -> {
-            listAdapter.submitList(items);
-            if (items != null && !items.isEmpty()) screen.recyclerMessages.smoothScrollToPosition(items.size() - 1);
-        });
-        model.getIsTranslating().observe(this, busy -> {
-            if (busy) runDots(); else stopDots();
-            screen.etMessage.setEnabled(!busy);
-            screen.btnSend.setEnabled(!busy);
-        });
-        model.getErrorEvent().observe(this, e -> { if (e != null) showMsg(e); });
-    }
-
-    private void runDots() {
-        screen.typingIndicator.setVisibility(View.VISIBLE);
-        jump(screen.dot1, 0); jump(screen.dot2, 150); jump(screen.dot3, 300);
-    }
-
-    private void jump(View v, long d) {
-        ObjectAnimator a = ObjectAnimator.ofFloat(v, "translationY", 0, -10, 0);
-        a.setDuration(500).setStartDelay(d);
-        a.setRepeatCount(-1);
-        a.start();
-    }
-
-    private void stopDots() {
-        screen.typingIndicator.setVisibility(View.GONE);
-        screen.dot1.clearAnimation(); screen.dot2.clearAnimation(); screen.dot3.clearAnimation();
-    }
-
-    private void showMsg(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
-
-    private class VoiceCallback implements RecognitionListener {
-        @Override public void onReadyForSpeech(Bundle p) { refreshMicUI(true); }
-        @Override public void onResults(Bundle r) {
-            isListening = false; refreshMicUI(false);
-            ArrayList<String> data = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (data != null && !data.isEmpty()) model.sendAudioTranscription(data.get(0));
-        }
-        @Override public void onPartialResults(Bundle p) {
-            ArrayList<String> data = p.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (data != null && !data.isEmpty()) screen.etMessage.setHint("... " + data.get(0));
-        }
-        @Override public void onError(int e) { isListening = false; refreshMicUI(false); showMsg("Mic Error: " + e); }
-        @Override public void onBeginningOfSpeech() {}
-        @Override public void onRmsChanged(float r) {}
-        @Override public void onBufferReceived(byte[] b) {}
-        @Override public void onEndOfSpeech() {}
-        @Override public void onEvent(int t, Bundle p) {}
-    }
-
-    private abstract static class SimpleSelected implements AdapterView.OnItemSelectedListener {
-        @Override public void onNothingSelected(AdapterView<?> p) {}
+        recorderManager = new AudioRecorderManager(this);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (voiceEngine != null) voiceEngine.destroy();
-        audioManager.cancelRecording();
+        if (speechRecognizer != null) speechRecognizer.destroy();
+        recorderManager.cancelRecording();
+    }
+    private void initLanguageArrays() {
+        langNames = getResources().getStringArray(R.array.language_names);
+        langCodes = getResources().getStringArray(R.array.language_codes);
+    }
+
+    private void setupToolbar() {
+        setSupportActionBar(binding.toolbar);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayShowTitleEnabled(false);
+        }
+        binding.btnSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsActivity.class)));
+    }
+
+    private void setupRecyclerView() {
+        chatAdapter = new ChatAdapter();
+        LinearLayoutManager layoutManager = new LinearLayoutManager(this);
+        layoutManager.setStackFromEnd(true);
+        binding.recyclerMessages.setLayoutManager(layoutManager);
+        binding.recyclerMessages.setAdapter(chatAdapter);
+        binding.recyclerMessages.setHasFixedSize(false);
+    }
+
+    private void initSpeechRecognizer() {
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(buildRecognitionListener());
+        }
+    }
+
+    private void setupLanguageSpinners() {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                langNames);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+
+        binding.spinnerSourceLang.setAdapter(adapter);
+        binding.spinnerTargetLang.setAdapter(adapter);
+
+        int savedSrc = getIndexForCode(
+                viewModel.getSourceLang().getValue());
+        int savedTgt = getIndexForCode(
+                viewModel.getTargetLang().getValue());
+        binding.spinnerSourceLang.setSelection(savedSrc);
+        binding.spinnerTargetLang.setSelection(savedTgt);
+
+        binding.spinnerSourceLang.setOnItemSelectedListener(
+                new SimpleItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(AdapterView<?> parent,
+                                               View view, int position, long id) {
+                        viewModel.setSourceLang(langCodes[position]);
+                    }
+                });
+
+        binding.spinnerTargetLang.setOnItemSelectedListener(
+                new SimpleItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(AdapterView<?> parent,
+                                               View view, int position, long id) {
+                        viewModel.setTargetLang(langCodes[position]);
+                    }
+                });
+    }
+
+    private int getIndexForCode(String code) {
+        if (code == null) return 0;
+        for (int i = 0; i < langCodes.length; i++) {
+            if (langCodes[i].equals(code)) return i;
+        }
+        return 0;
+    }
+
+    private void setupInputBar() {
+        binding.btnSend.setOnClickListener(v -> sendCurrentText());
+
+        binding.etMessage.setOnEditorActionListener((textView, actionId, event) -> {
+            sendCurrentText();
+            return true;
+        });
+
+        binding.etMessage.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) {
+                boolean hasText = s != null && s.toString().trim().length() > 0;
+                binding.btnSend.setAlpha(hasText ? 1f : 0.5f);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+    }
+
+    private void sendCurrentText() {
+        String text = binding.etMessage.getText() != null
+                ? binding.etMessage.getText().toString().trim()
+                : "";
+        if (text.isEmpty()) return;
+
+        viewModel.sendTextMessage(text);
+        binding.etMessage.setText("");
+    }
+    private void setupRecordButton() {
+        binding.btnRecord.setOnTouchListener((v, event) -> {
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    checkPermissionAndRecord();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    stopRecordingAndProcess();
+                    return true;
+            }
+            return false;
+        });
+    }
+
+    private void checkPermissionAndRecord() {
+        if (ContextCompat.checkSelfPermission(this,
+                Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            startVoiceInput();
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+        }
+    }
+
+    private void startVoiceInput() {
+        if (speechRecognizer != null && SpeechRecognizer.isRecognitionAvailable(this)) {
+            startSpeechRecognition();
+        } else {
+            startAudioFileRecording();
+        }
+    }
+
+    private void stopRecordingAndProcess() {
+        if (isRecognizing) {
+            speechRecognizer.stopListening();
+            isRecognizing = false;
+        } else if (recorderManager.isRecording()) {
+            recorderManager.stopRecording();
+        }
+        hideRecordingUI();
+    }
+
+    private void startSpeechRecognition() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+
+        String srcCode = viewModel.getSourceLang().getValue();
+        String locale  = (srcCode == null || srcCode.equals("auto"))
+                ? Locale.getDefault().toString()
+                : srcCode;
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+
+        speechRecognizer.startListening(intent);
+        isRecognizing = true;
+        showRecordingUI();
+    }
+
+    private RecognitionListener buildRecognitionListener() {
+        return new RecognitionListener() {
+
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                showRecordingUI();
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                isRecognizing = false;
+                hideRecordingUI();
+                ArrayList<String> matches = results.getStringArrayList(
+                        SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null && !matches.isEmpty()) {
+                    String recognized = matches.get(0);
+                    if (!recognized.trim().isEmpty()) {
+                        viewModel.sendAudioTranscription(recognized);
+                    }
+                }
+            }
+
+            @Override
+            public void onPartialResults(Bundle partial) {
+                ArrayList<String> partials = partial.getStringArrayList(
+                        SpeechRecognizer.RESULTS_RECOGNITION);
+                if (partials != null && !partials.isEmpty()) {
+                    binding.etMessage.setHint("🎤 " + partials.get(0));
+                }
+            }
+
+            @Override
+            public void onError(int error) {
+                isRecognizing = false;
+                hideRecordingUI();
+                binding.etMessage.setHint(getString(R.string.hint_message));
+                String msg = getSpeechErrorMessage(error);
+                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() { hideRecordingUI(); }
+            @Override public void onEvent(int eventType, Bundle params) {}
+        };
+    }
+
+    private void startAudioFileRecording() {
+        recorderManager.startRecording(new AudioRecorderManager.RecordingCallback() {
+
+            @Override
+            public void onTimerTick(int secondsElapsed) {
+                runOnUiThread(() -> {
+                    String time = String.format(Locale.getDefault(),
+                            "%d:%02d", secondsElapsed / 60, secondsElapsed % 60);
+                    binding.tvRecordingTimer.setText(time);
+                });
+            }
+
+            @Override
+            public void onRecordingStopped(java.io.File audioFile) {
+                runOnUiThread(() -> {
+                    hideRecordingUI();
+                    // TODO: Gửi audioFile đến Whisper hoặc STT server
+                    Toast.makeText(MainActivity.this,
+                            "Recorded: " + audioFile.getName(),
+                            Toast.LENGTH_SHORT).show();
+                });
+            }
+
+            @Override
+            public void onRecordingError(String errorMessage) {
+                runOnUiThread(() -> {
+                    hideRecordingUI();
+                    Toast.makeText(MainActivity.this,
+                            errorMessage, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+        showRecordingUI();
+    }
+
+    private void showRecordingUI() {
+        binding.recordingStatusBar.setVisibility(View.VISIBLE);
+        binding.btnRecord.setBackgroundTintList(
+                ContextCompat.getColorStateList(this, R.color.rec_active));
+        animateButton(binding.btnRecord, 1.2f);
+        startPulseAnimation();
+    }
+
+    private void hideRecordingUI() {
+        binding.recordingStatusBar.setVisibility(View.GONE);
+        binding.etMessage.setHint(getString(R.string.hint_message));
+        binding.btnRecord.setBackgroundTintList(
+                ContextCompat.getColorStateList(this, R.color.bg_secondary));
+        animateButton(binding.btnRecord, 1.0f);
+        timerHandler.removeCallbacksAndMessages(null);
+    }
+
+    private void animateButton(View view, float scale) {
+        AnimatorSet set = new AnimatorSet();
+        set.playTogether(
+                ObjectAnimator.ofFloat(view, "scaleX", scale),
+                ObjectAnimator.ofFloat(view, "scaleY", scale));
+        set.setDuration(150);
+        set.setInterpolator(new AccelerateDecelerateInterpolator());
+        set.start();
+    }
+
+    private void startPulseAnimation() {
+        Runnable pulse = new Runnable() {
+            @Override
+            public void run() {
+                if (binding.pulseDot.getVisibility() == View.VISIBLE) {
+                    ObjectAnimator.ofFloat(binding.pulseDot, "alpha", 1f, 0.2f, 1f)
+                            .setDuration(800)
+                            .start();
+                    timerHandler.postDelayed(this, 900);
+                }
+            }
+        };
+        timerHandler.post(pulse);
+    }
+
+    private void startTypingAnimation() {
+        binding.typingIndicator.setVisibility(View.VISIBLE);
+        animateDot(binding.dot1, 0);
+        animateDot(binding.dot2, 200);
+        animateDot(binding.dot3, 400);
+    }
+
+    private void animateDot(View dot, long delay) {
+        ObjectAnimator anim = ObjectAnimator.ofFloat(dot, "translationY", 0f, -8f, 0f);
+        anim.setDuration(600);
+        anim.setStartDelay(delay);
+        anim.setRepeatCount(ObjectAnimator.INFINITE);
+        anim.setInterpolator(new AccelerateDecelerateInterpolator());
+        anim.start();
+    }
+
+    private void stopTypingAnimation() {
+        binding.typingIndicator.setVisibility(View.GONE);
+        binding.dot1.animate().cancel();
+        binding.dot2.animate().cancel();
+        binding.dot3.animate().cancel();
+        binding.dot1.setTranslationY(0);
+        binding.dot2.setTranslationY(0);
+        binding.dot3.setTranslationY(0);
+    }
+
+    private void observeViewModel() {
+
+        viewModel.getMessages().observe(this, messages -> {
+            chatAdapter.submitList(messages);
+            if (!messages.isEmpty()) {
+                binding.recyclerMessages.smoothScrollToPosition(
+                        messages.size() - 1);
+            }
+        });
+
+        viewModel.getIsTranslating().observe(this, translating -> {
+            if (translating) {
+                startTypingAnimation();
+            } else {
+                stopTypingAnimation();
+            }
+            binding.etMessage.setEnabled(!translating);
+            binding.btnSend.setAlpha(translating ? 0.4f : 1f);
+        });
+
+        // Lỗi → Toast
+        viewModel.getErrorEvent().observe(this, error -> {
+            if (error != null && !error.isEmpty()) {
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private String getSpeechErrorMessage(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_AUDIO:            return "Sound error.";
+            case SpeechRecognizer.ERROR_NO_MATCH:         return "Voice not recognized.";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:   return "No voice heard.";
+            case SpeechRecognizer.ERROR_NETWORK:          return "Lỗi mạng khi nhận dạng.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:  return "Network error during identification.";
+            default:                                       return "Speech recognition error.";
+        }
+    }
+
+
+    private abstract static class SimpleItemSelectedListener
+            implements AdapterView.OnItemSelectedListener {
+        @Override
+        public void onNothingSelected(AdapterView<?> parent) {}
     }
 }

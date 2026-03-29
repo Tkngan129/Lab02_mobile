@@ -5,12 +5,6 @@ import android.content.SharedPreferences;
 
 import com.example.translatorapp.BuildConfig;
 
-/**
- * PreferenceManager.java
- *
- * Wrapper đơn giản cho SharedPreferences.
- * Lưu trữ: URL server, ngôn ngữ nguồn/đích.
- */
 public class PreferenceManager {
 
     private static final String PREF_FILE     = "translator_prefs";
@@ -24,7 +18,6 @@ public class PreferenceManager {
         prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
     }
 
-    // ── Server URL ────────────────────────────────────────────────
     public String getServerUrl() {
         return prefs.getString(KEY_SERVER, BuildConfig.DEFAULT_SERVER_URL);
     }
@@ -32,7 +25,6 @@ public class PreferenceManager {
         prefs.edit().putString(KEY_SERVER, url).apply();
     }
 
-    // ── Source Language ───────────────────────────────────────────
     public String getSourceLang() {
         return prefs.getString(KEY_SRC_LANG, "auto");
     }
@@ -40,7 +32,6 @@ public class PreferenceManager {
         prefs.edit().putString(KEY_SRC_LANG, lang).apply();
     }
 
-    // ── Target Language ───────────────────────────────────────────
     public String getTargetLang() {
         return prefs.getString(KEY_TGT_LANG, "en");
     }

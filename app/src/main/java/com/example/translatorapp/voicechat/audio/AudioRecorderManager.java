@@ -13,34 +13,20 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/**
- * AudioRecorderManager.java
- *
- * Quản lý toàn bộ vòng đời ghi âm:
- *  - Khởi động / dừng MediaRecorder
- *  - Theo dõi thời gian ghi (callback mỗi giây)
- *  - Trả về đường dẫn file .m4a sau khi dừng
- *  - Tự động dọn dẹp file tạm cũ
- */
 public class AudioRecorderManager {
 
     private static final String TAG      = "AudioRecorderManager";
-    private static final int    MAX_SECS = 120; // Giới hạn 2 phút
+    private static final int    MAX_SECS = 120;
 
-    // ── Callback interface ─────────────────────────────────────────
 
     public interface RecordingCallback {
-        /** Được gọi mỗi giây với số giây đã ghi */
         void onTimerTick(int secondsElapsed);
 
-        /** Ghi xong, trả về File để xử lý STT hoặc gửi trực tiếp */
         void onRecordingStopped(File audioFile);
 
-        /** Lỗi xảy ra trong quá trình ghi */
         void onRecordingError(String errorMessage);
     }
 
-    // ── Fields ─────────────────────────────────────────────────────
 
     private final Context         context;
     private       MediaRecorder   recorder;
@@ -52,18 +38,12 @@ public class AudioRecorderManager {
     private       Runnable        timerRunnable;
     private       RecordingCallback callback;
 
-    // ── Constructor ───────────────────────────────────────────────
 
     public AudioRecorderManager(Context context) {
         this.context = context.getApplicationContext();
     }
 
-    // ── Public API ────────────────────────────────────────────────
 
-    /**
-     * Bắt đầu ghi âm.
-     * Gọi sau khi đã kiểm tra quyền RECORD_AUDIO.
-     */
     public void startRecording(RecordingCallback callback) {
         if (isRecording) {
             Log.w(TAG, "Already recording — ignored.");
@@ -74,7 +54,7 @@ public class AudioRecorderManager {
 
         currentFile = createAudioFile();
         if (currentFile == null) {
-            callback.onRecordingError("Không tạo được file ghi âm.");
+            callback.onRecordingError("Unable to create an audio file..");
             return;
         }
 
@@ -88,13 +68,11 @@ public class AudioRecorderManager {
         } catch (IOException | IllegalStateException e) {
             Log.e(TAG, "startRecording failed", e);
             releaseRecorder();
-            callback.onRecordingError("Lỗi khởi động ghi âm: " + e.getMessage());
+            callback.onRecordingError("Recording startup error: " + e.getMessage());
         }
     }
 
-    /**
-     * Dừng ghi âm và trả về file qua callback.
-     */
+
     public void stopRecording() {
         if (!isRecording) return;
 
@@ -102,12 +80,11 @@ public class AudioRecorderManager {
         try {
             recorder.stop();
         } catch (RuntimeException e) {
-            // stop() có thể ném exception nếu dừng quá sớm (< ~200ms)
             Log.w(TAG, "Stop called too early — discarding file.", e);
             releaseRecorder();
             if (currentFile != null) currentFile.delete();
             if (callback != null)
-                callback.onRecordingError("Ghi âm quá ngắn. Vui lòng thử lại.");
+                callback.onRecordingError("The recording is too short. Please try again.");
             return;
         } finally {
             releaseRecorder();
@@ -118,9 +95,6 @@ public class AudioRecorderManager {
         if (callback != null) callback.onRecordingStopped(currentFile);
     }
 
-    /**
-     * Hủy ghi âm mà không xử lý file.
-     */
     public void cancelRecording() {
         if (!isRecording) return;
         stopTimer();
@@ -135,7 +109,6 @@ public class AudioRecorderManager {
         return isRecording;
     }
 
-    // ── Private Helpers ───────────────────────────────────────────
 
     private MediaRecorder buildMediaRecorder(String outputPath) {
         MediaRecorder mr;
@@ -148,19 +121,17 @@ public class AudioRecorderManager {
         mr.setAudioSource(MediaRecorder.AudioSource.MIC);
         mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
         mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-        mr.setAudioSamplingRate(16000);  // 16kHz — tốt cho STT
+        mr.setAudioSamplingRate(16000);
         mr.setAudioEncodingBitRate(128_000);
         mr.setOutputFile(outputPath);
         return mr;
     }
 
-    /** Tạo file .m4a trong thư mục cache riêng của app */
     private File createAudioFile() {
         try {
             File dir = new File(context.getCacheDir(), "recordings");
             if (!dir.exists()) dir.mkdirs();
 
-            // Xóa file ghi âm cũ hơn 1 giờ
             cleanOldFiles(dir);
 
             String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss",
@@ -191,7 +162,6 @@ public class AudioRecorderManager {
                 elapsedSeconds++;
                 if (callback != null) callback.onTimerTick(elapsedSeconds);
 
-                // Tự dừng nếu vượt quá giới hạn
                 if (elapsedSeconds >= MAX_SECS) {
                     stopRecording();
                     return;

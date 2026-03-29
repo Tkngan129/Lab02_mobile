@@ -14,14 +14,6 @@ import com.example.translatorapp.voicechat.network.ApiClient;
 import com.example.translatorapp.voicechat.repository.TranslateRepository;
 import com.example.translatorapp.voicechat.util.PreferenceManager;
 
-/**
- * SettingsActivity.java
- *
- * Cho phép người dùng:
- *  - Cấu hình URL server LibreTranslate
- *  - Test kết nối
- *  - Chọn ngôn ngữ mặc định nguồn / đích
- */
 public class SettingsActivity extends AppCompatActivity {
 
     private ActivitySettingsBinding binding;
@@ -78,25 +70,24 @@ public class SettingsActivity extends AppCompatActivity {
     private void testConnection() {
         String url = getInputUrl();
         if (url.isEmpty()) {
-            showStatus("Nhập URL server trước.", false);
+            showStatus("Enter the server URL first.", false);
             return;
         }
 
         binding.btnTestConnection.setEnabled(false);
         binding.tvConnectionStatus.setVisibility(View.VISIBLE);
-        binding.tvConnectionStatus.setText("Đang kiểm tra…");
+        binding.tvConnectionStatus.setText("checking…");
         binding.tvConnectionStatus.setTextColor(
                 ContextCompat.getColor(this, R.color.text_secondary));
 
-        // Reset ApiClient với URL mới để test
         ApiClient.reset();
         TranslateRepository testRepo = new TranslateRepository(this);
         testRepo.testConnection().observe(this, success -> {
             binding.btnTestConnection.setEnabled(true);
             if (success) {
-                showStatus("✅ Kết nối thành công!", true);
+                showStatus("Connect successfully!", true);
             } else {
-                showStatus("❌ Không kết nối được. Kiểm tra URL và server.", false);
+                showStatus("Can not connect to server. Checking your URL and server.", false);
             }
         });
     }
@@ -104,7 +95,7 @@ public class SettingsActivity extends AppCompatActivity {
     private void saveSettings() {
         String url = getInputUrl();
         if (url.isEmpty()) {
-            Toast.makeText(this, "Vui lòng nhập URL server.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Enter the URL server.", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -115,10 +106,9 @@ public class SettingsActivity extends AppCompatActivity {
         prefs.setSourceLang(langCodes[srcPos]);
         prefs.setTargetLang(langCodes[tgtPos]);
 
-        // Reset ApiClient để áp dụng URL mới
         ApiClient.reset();
 
-        Toast.makeText(this, "Đã lưu cài đặt.", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Settings saved.", Toast.LENGTH_SHORT).show();
         finish();
     }
 
