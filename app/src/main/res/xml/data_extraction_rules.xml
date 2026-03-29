@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xml/data_extraction_rules.xml — Android 12+ -->
+<data-extraction-rules xmlns:android="http://schemas.android.com/apk/res/android">
+    <cloud-backup>
+        <include domain="sharedpref" path="translator_prefs.xml"/>
+        <exclude domain="cache" path="recordings/"/>
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="translator_prefs.xml"/>
+    </device-transfer>
+</data-extraction-rules>

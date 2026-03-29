@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xml/backup_rules.xml -->
+<full-backup-content xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Backup SharedPreferences (settings) nhưng không backup file âm thanh cache -->
+    <include domain="sharedpref" path="translator_prefs.xml"/>
+    <exclude domain="cache" path="recordings/"/>
+</full-backup-content>

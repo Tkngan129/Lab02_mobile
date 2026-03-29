@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VoiceTranslator</string>
+    <string name="settings_title">Cài đặt</string>
+    <string name="hint_message">Nhập tin nhắn…</string>
+    <string name="btn_send">Gửi</string>
+    <string name="recording">Đang ghi âm…</string>
+    <string name="tap_to_record">Giữ để ghi âm</string>
+    <string name="translating">Đang dịch…</string>
+    <string name="error_network">Không kết nối được server. Kiểm tra URL và mạng.</string>
+    <string name="error_permission">Cần quyền ghi âm để sử dụng tính năng này.</string>
+    <string name="label_source_lang">Ngôn ngữ nguồn</string>
+    <string name="label_target_lang">Ngôn ngữ đích</string>
+    <string name="server_url_hint">http://10.0.2.2:5000</string>
+    <string name="pref_server_url">server_url</string>
+    <string name="pref_source_lang">source_lang</string>
+    <string name="pref_target_lang">target_lang</string>
+    <string name="chat_title">AI Translator</string>
+    <string name="chat_subtitle">LibreTranslate · Local Server</string>
+
+    <!-- Ngôn ngữ -->
+    <string-array name="language_names">
+        <item>Tiếng Việt</item>
+        <item>English</item>
+        <item>Français</item>
+        <item>Español</item>
+        <item>Deutsch</item>
+        <item>日本語</item>
+        <item>中文</item>
+        <item>한국어</item>
+        <item>Português</item>
+        <item>Русский</item>
+        <item>Auto Detect</item>
+    </string-array>
+
+    <string-array name="language_codes">
+        <item>vi</item>
+        <item>en</item>
+        <item>fr</item>
+        <item>es</item>
+        <item>de</item>
+        <item>ja</item>
+        <item>zh</item>
+        <item>ko</item>
+        <item>pt</item>
+        <item>ru</item>
+        <item>auto</item>
+    </string-array>
+</resources>

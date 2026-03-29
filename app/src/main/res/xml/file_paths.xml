@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xml/file_paths.xml — FileProvider paths for audio files -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Thư mục cache nội bộ, dùng để lưu file ghi âm tạm -->
+    <cache-path
+        name="audio_recordings"
+        path="recordings/" />
+</paths>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_avatar_circle.xml — Vòng tròn avatar toolbar -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="linear"
+        android:angle="135"
+        android:startColor="@color/ocean_600"
+        android:endColor="@color/accent_teal" />
+    <stroke android:width="1.5dp" android:color="@color/accent_cyan" />
+</shape>

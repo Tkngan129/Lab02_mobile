@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    network_security_config.xml
+    Cho phép kết nối HTTP cleartext đến localhost/local IP
+    (LibreTranslate chạy local không có HTTPS)
+-->
+<network-security-config>
+    <!-- Cho phép cleartext với localhost và địa chỉ emulator -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain> <!-- port 5001 -->
+        <domain includeSubdomains="false">10.0.3.2</domain>   <!-- Genymotion → host machine -->
+        <domain includeSubdomains="false">192.168.1.0</domain><!-- LAN range mẫu -->
+    </domain-config>
+
+    <!-- Tất cả domain khác dùng HTTPS bình thường -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
